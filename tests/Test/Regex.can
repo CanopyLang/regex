@@ -1,0 +1,256 @@
+module Test.Regex exposing (main, tests)
+
+import Basics exposing (..)
+import Maybe exposing (Maybe(..))
+import Regex exposing (..)
+import Test exposing (..)
+import Expect
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Regex"
+        [ fromStringTests
+        , containsTests
+        , findTests
+        , replaceTests
+        , splitTests
+        , neverTests
+        , optionsTests
+        ]
+
+
+
+-- FROM STRING
+
+
+fromStringTests : Test
+fromStringTests =
+    describe "fromString"
+        [ test "valid pattern returns Just" <|
+            \() ->
+                Regex.fromString "[a-z]+"
+                    |> Expect.notEqual Nothing
+        , test "invalid pattern returns Nothing" <|
+            \() ->
+                Regex.fromString "[invalid"
+                    |> Expect.equal Nothing
+        , test "empty pattern is valid" <|
+            \() ->
+                Regex.fromString ""
+                    |> Expect.notEqual Nothing
+        , test "dot pattern is valid" <|
+            \() ->
+                Regex.fromString "."
+                    |> Expect.notEqual Nothing
+        ]
+
+
+
+-- CONTAINS
+
+
+containsTests : Test
+containsTests =
+    let
+        digit =
+            Maybe.withDefault Regex.never (Regex.fromString "[0-9]")
+
+        word =
+            Maybe.withDefault Regex.never (Regex.fromString "\\w+")
+    in
+    describe "contains"
+        [ test "digit found in mixed string" <|
+            \() ->
+                Regex.contains digit "abc123"
+                    |> Expect.equal True
+        , test "digit not found in letters" <|
+            \() ->
+                Regex.contains digit "abcxyz"
+                    |> Expect.equal False
+        , test "word found in string" <|
+            \() ->
+                Regex.contains word "hello"
+                    |> Expect.equal True
+        , test "digit not found in empty string" <|
+            \() ->
+                Regex.contains digit ""
+                    |> Expect.equal False
+        ]
+
+
+
+-- FIND
+
+
+findTests : Test
+findTests =
+    let
+        location =
+            Maybe.withDefault Regex.never (Regex.fromString "[oi]n a (\\w+)")
+    in
+    describe "find"
+        [ test "finds matches with submatches" <|
+            \() ->
+                Regex.find location "I am on a boat in a lake."
+                    |> List.map .match
+                    |> Expect.equal [ "on a boat", "in a lake" ]
+        , test "submatches are captured" <|
+            \() ->
+                Regex.find location "I am on a boat in a lake."
+                    |> List.map .submatches
+                    |> Expect.equal [ [ Just "boat" ], [ Just "lake" ] ]
+        , test "no matches returns empty list" <|
+            \() ->
+                Regex.find location "nothing here"
+                    |> Expect.equal []
+        , test "match index is correct" <|
+            \() ->
+                let
+                    ab = Maybe.withDefault Regex.never (Regex.fromString "ab")
+                in
+                Regex.find ab "xxabxx"
+                    |> List.map .index
+                    |> Expect.equal [ 2 ]
+        , test "match number starts at 1" <|
+            \() ->
+                let
+                    letter = Maybe.withDefault Regex.never (Regex.fromString "[a-z]")
+                in
+                Regex.find letter "abc"
+                    |> List.map .number
+                    |> Expect.equal [ 1, 2, 3 ]
+        ]
+
+
+
+-- REPLACE
+
+
+replaceTests : Test
+replaceTests =
+    let
+        vowel =
+            Maybe.withDefault Regex.never (Regex.fromString "[aeiou]")
+    in
+    describe "replace"
+        [ test "remove vowels" <|
+            \() ->
+                Regex.replace vowel (\_ -> "") "The quick brown fox"
+                    |> Expect.equal "Th qck brwn fx"
+        , test "replace with match content" <|
+            \() ->
+                let
+                    word = Maybe.withDefault Regex.never (Regex.fromString "\\w+")
+                in
+                Regex.replace word (\m -> String.toUpper m.match) "hello world"
+                    |> Expect.equal "HELLO WORLD"
+        , test "no matches leaves string unchanged" <|
+            \() ->
+                let
+                    digit = Maybe.withDefault Regex.never (Regex.fromString "[0-9]")
+                in
+                Regex.replace digit (\_ -> "X") "no digits here"
+                    |> Expect.equal "no digits here"
+        ]
+
+
+
+-- SPLIT
+
+
+splitTests : Test
+splitTests =
+    let
+        comma =
+            Maybe.withDefault Regex.never (Regex.fromString " *, *")
+    in
+    describe "split"
+        [ test "split on comma" <|
+            \() ->
+                Regex.split comma "tom,99,90,85"
+                    |> Expect.equal [ "tom", "99", "90", "85" ]
+        , test "split with spaces around comma" <|
+            \() ->
+                Regex.split comma "tom , 99, 90, 85"
+                    |> Expect.equal [ "tom", "99", "90", "85" ]
+        , test "no matches returns singleton list" <|
+            \() ->
+                Regex.split comma "no commas"
+                    |> Expect.equal [ "no commas" ]
+        , test "splitAtMost limits splits" <|
+            \() ->
+                Regex.splitAtMost 2 comma "a,b,c,d"
+                    |> List.length
+                    |> Expect.atMost 3
+        ]
+
+
+
+-- NEVER
+
+
+neverTests : Test
+neverTests =
+    describe "never"
+        [ test "never matches nothing" <|
+            \() ->
+                Regex.contains Regex.never "anything"
+                    |> Expect.equal False
+        , test "never matches nothing in empty string" <|
+            \() ->
+                Regex.contains Regex.never ""
+                    |> Expect.equal False
+        , test "find with never returns empty" <|
+            \() ->
+                Regex.find Regex.never "hello"
+                    |> Expect.equal []
+        ]
+
+
+
+-- OPTIONS
+
+
+optionsTests : Test
+optionsTests =
+    describe "fromStringWith options"
+        [ test "case insensitive matching" <|
+            \() ->
+                let
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringWith
+                                { caseInsensitive = True, multiline = False }
+                                "hello"
+                            )
+                in
+                Regex.contains regex "HELLO WORLD"
+                    |> Expect.equal True
+        , test "case sensitive by default" <|
+            \() ->
+                let
+                    regex =
+                        Maybe.withDefault Regex.never (Regex.fromString "hello")
+                in
+                Regex.contains regex "HELLO WORLD"
+                    |> Expect.equal False
+        , test "multiline matches line boundaries" <|
+            \() ->
+                let
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringWith
+                                { caseInsensitive = False, multiline = True }
+                                "^line"
+                            )
+                in
+                Regex.find regex "first\nline two"
+                    |> List.length
+                    |> Expect.equal 1
+        ]

@@ -26,6 +26,8 @@ tests =
         , neverTests
         , optionsTests
         , edgeCaseTests
+        , matchConstructorTests
+        , optionsConstructorTests
         ]
 
 
@@ -530,4 +532,94 @@ edgeCaseTests =
                 Regex.replaceAtMost 1 empty (\_ -> "-") "abc"
                     |> String.contains "-"
                     |> Expect.equal True
+        ]
+
+
+
+-- MATCH CONSTRUCTOR
+
+
+matchConstructorTests : Test
+matchConstructorTests =
+    describe "Match constructor"
+        [ test "Match record constructor creates a valid Match" <|
+            \() ->
+                let
+                    m =
+                        Match "hello" 0 1 []
+                in
+                Expect.equal m.match "hello"
+        , test "Match constructor fields are accessible" <|
+            \() ->
+                let
+                    m =
+                        Match "world" 5 2 [ Just "sub1", Nothing ]
+                in
+                Expect.equal
+                    ( m.match, m.index, m.number )
+                    ( "world", 5, 2 )
+        , test "Match constructor submatches field" <|
+            \() ->
+                let
+                    m =
+                        Match "world" 5 2 [ Just "sub1", Nothing ]
+                in
+                Expect.equal m.submatches [ Just "sub1", Nothing ]
+        , test "Match constructor matches find output" <|
+            \() ->
+                let
+                    regex =
+                        Maybe.withDefault Regex.never (Regex.fromString "(h)(i)")
+
+                    found =
+                        Regex.find regex "hi"
+
+                    expected =
+                        [ Match "hi" 0 1 [ Just "h", Just "i" ] ]
+                in
+                Expect.equal found expected
+        ]
+
+
+
+-- OPTIONS CONSTRUCTOR
+
+
+optionsConstructorTests : Test
+optionsConstructorTests =
+    describe "Options constructor"
+        [ test "Options record constructor creates valid Options" <|
+            \() ->
+                let
+                    opts =
+                        Options True False
+                in
+                Expect.equal ( opts.caseInsensitive, opts.multiline ) ( True, False )
+        , test "Options constructor with both flags true" <|
+            \() ->
+                let
+                    opts =
+                        Options True True
+
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringWith opts "^hello")
+                in
+                Regex.contains regex "world\nHELLO"
+                    |> Expect.equal True
+        , test "Options constructor with both flags false" <|
+            \() ->
+                let
+                    opts =
+                        Options False False
+
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringWith opts "hello")
+                in
+                Expect.equal
+                    ( Regex.contains regex "hello"
+                    , Regex.contains regex "HELLO"
+                    )
+                    ( True, False )
         ]

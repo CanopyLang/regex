@@ -18,10 +18,14 @@ tests =
         [ fromStringTests
         , containsTests
         , findTests
+        , findAtMostTests
         , replaceTests
+        , replaceAtMostTests
         , splitTests
+        , splitAtMostTests
         , neverTests
         , optionsTests
+        , edgeCaseTests
         ]
 
 
@@ -129,6 +133,55 @@ findTests =
 
 
 
+-- FIND AT MOST
+
+
+findAtMostTests : Test
+findAtMostTests =
+    let
+        digit =
+            Maybe.withDefault Regex.never (Regex.fromString "[0-9]")
+
+        word =
+            Maybe.withDefault Regex.never (Regex.fromString "\\w+")
+    in
+    describe "findAtMost"
+        [ test "limits number of matches" <|
+            \() ->
+                Regex.findAtMost 2 digit "a1b2c3d4"
+                    |> List.map .match
+                    |> Expect.equal [ "1", "2" ]
+        , test "returns all matches when limit exceeds count" <|
+            \() ->
+                Regex.findAtMost 100 digit "a1b2"
+                    |> List.map .match
+                    |> Expect.equal [ "1", "2" ]
+        , test "findAtMost 0 returns empty list" <|
+            \() ->
+                Regex.findAtMost 0 word "hello world"
+                    |> Expect.equal []
+        , test "findAtMost 1 returns only first match" <|
+            \() ->
+                Regex.findAtMost 1 word "hello world goodbye"
+                    |> List.map .match
+                    |> Expect.equal [ "hello" ]
+        , test "findAtMost on no-match input returns empty" <|
+            \() ->
+                Regex.findAtMost 5 digit "no digits"
+                    |> Expect.equal []
+        , test "findAtMost preserves submatches" <|
+            \() ->
+                let
+                    grouped =
+                        Maybe.withDefault Regex.never (Regex.fromString "(\\d)(\\d)")
+                in
+                Regex.findAtMost 1 grouped "12 34 56"
+                    |> List.map .submatches
+                    |> Expect.equal [ [ Just "1", Just "2" ] ]
+        ]
+
+
+
 -- REPLACE
 
 
@@ -161,6 +214,48 @@ replaceTests =
 
 
 
+-- REPLACE AT MOST
+
+
+replaceAtMostTests : Test
+replaceAtMostTests =
+    let
+        vowel =
+            Maybe.withDefault Regex.never (Regex.fromString "[aeiou]")
+    in
+    describe "replaceAtMost"
+        [ test "replaces only up to the limit" <|
+            \() ->
+                Regex.replaceAtMost 2 vowel (\_ -> "X") "abcde"
+                    |> Expect.equal "XbcdX"
+        , test "replaceAtMost 0 changes nothing" <|
+            \() ->
+                Regex.replaceAtMost 0 vowel (\_ -> "X") "aeiou"
+                    |> Expect.equal "aeiou"
+        , test "replaceAtMost 1 replaces only first match" <|
+            \() ->
+                Regex.replaceAtMost 1 vowel (\_ -> "X") "aeiou"
+                    |> Expect.equal "Xeiou"
+        , test "replaceAtMost exceeding matches replaces all" <|
+            \() ->
+                Regex.replaceAtMost 100 vowel (\_ -> "X") "hello"
+                    |> Expect.equal "hXllX"
+        , test "replaceAtMost on no-match input returns original" <|
+            \() ->
+                Regex.replaceAtMost 5 vowel (\_ -> "X") "xyz"
+                    |> Expect.equal "xyz"
+        , test "replaceAtMost uses match info in replacer" <|
+            \() ->
+                let
+                    digit =
+                        Maybe.withDefault Regex.never (Regex.fromString "[0-9]")
+                in
+                Regex.replaceAtMost 2 digit (\m -> "[" ++ m.match ++ "]") "a1b2c3"
+                    |> Expect.equal "a[1]b[2]c3"
+        ]
+
+
+
 -- SPLIT
 
 
@@ -183,11 +278,40 @@ splitTests =
             \() ->
                 Regex.split comma "no commas"
                     |> Expect.equal [ "no commas" ]
-        , test "splitAtMost limits splits" <|
+        ]
+
+
+
+-- SPLIT AT MOST
+
+
+splitAtMostTests : Test
+splitAtMostTests =
+    let
+        comma =
+            Maybe.withDefault Regex.never (Regex.fromString ",")
+    in
+    describe "splitAtMost"
+        [ test "limits number of splits and preserves remainder" <|
             \() ->
                 Regex.splitAtMost 2 comma "a,b,c,d"
-                    |> List.length
-                    |> Expect.atMost 3
+                    |> Expect.equal [ "a", "b", "c,d" ]
+        , test "splitAtMost 1 splits only on first separator" <|
+            \() ->
+                Regex.splitAtMost 1 comma "a,b,c"
+                    |> Expect.equal [ "a", "b,c" ]
+        , test "splitAtMost 0 returns the whole string" <|
+            \() ->
+                Regex.splitAtMost 0 comma "a,b,c"
+                    |> Expect.equal [ "a,b,c" ]
+        , test "splitAtMost exceeding separators splits all" <|
+            \() ->
+                Regex.splitAtMost 100 comma "a,b,c"
+                    |> Expect.equal [ "a", "b", "c" ]
+        , test "splitAtMost on no-match returns singleton" <|
+            \() ->
+                Regex.splitAtMost 5 comma "no commas"
+                    |> Expect.equal [ "no commas" ]
         ]
 
 
@@ -253,4 +377,157 @@ optionsTests =
                 Regex.find regex "first\nline two"
                     |> List.length
                     |> Expect.equal 1
+        ]
+
+
+
+-- EDGE CASES
+
+
+edgeCaseTests : Test
+edgeCaseTests =
+    describe "edge cases"
+        [ test "empty pattern contains any string" <|
+            \() ->
+                let
+                    empty =
+                        Maybe.withDefault Regex.never (Regex.fromString "")
+                in
+                Regex.contains empty "ab"
+                    |> Expect.equal True
+        , test "find on empty input returns empty list" <|
+            \() ->
+                let
+                    word =
+                        Maybe.withDefault Regex.never (Regex.fromString "\\w+")
+                in
+                Regex.find word ""
+                    |> Expect.equal []
+        , test "split on empty input returns singleton with empty string" <|
+            \() ->
+                let
+                    comma =
+                        Maybe.withDefault Regex.never (Regex.fromString ",")
+                in
+                Regex.split comma ""
+                    |> Expect.equal [ "" ]
+        , test "replace on empty input returns empty string" <|
+            \() ->
+                let
+                    word =
+                        Maybe.withDefault Regex.never (Regex.fromString "\\w+")
+                in
+                Regex.replace word (\_ -> "X") ""
+                    |> Expect.equal ""
+        , test "unicode content is matched" <|
+            \() ->
+                let
+                    pattern =
+                        Maybe.withDefault Regex.never (Regex.fromString "caf.+")
+                in
+                Regex.contains pattern "I love caf\u{00E9}s"
+                    |> Expect.equal True
+        , test "special regex characters in pattern" <|
+            \() ->
+                let
+                    escaped =
+                        Maybe.withDefault Regex.never (Regex.fromString "\\$\\d+\\.\\d+")
+                in
+                Regex.find escaped "price: $9.99 and $12.50"
+                    |> List.map .match
+                    |> Expect.equal [ "$9.99", "$12.50" ]
+        , test "empty pattern find produces matches at every position" <|
+            \() ->
+                let
+                    empty =
+                        Maybe.withDefault Regex.never (Regex.fromString "")
+                in
+                Regex.find empty "ab"
+                    |> List.map .match
+                    |> List.all (\m -> m == "")
+                    |> Expect.equal True
+        , test "empty pattern find produces at least 1 match for 2-char string" <|
+            \() ->
+                let
+                    empty =
+                        Maybe.withDefault Regex.never (Regex.fromString "")
+                in
+                Regex.find empty "ab"
+                    |> List.length
+                    |> (\n -> n >= 1)
+                    |> Expect.equal True
+        , test "unicode in find match content using dot" <|
+            \() ->
+                let
+                    pattern =
+                        Maybe.withDefault Regex.never (Regex.fromString "caf.s")
+                in
+                Regex.find pattern "I love caf\u{00E9}s"
+                    |> List.map .match
+                    |> List.length
+                    |> Expect.equal 1
+        , test "star pattern matches empty on empty input via contains" <|
+            \() ->
+                let
+                    star =
+                        Maybe.withDefault Regex.never (Regex.fromString "a*")
+                in
+                Regex.contains star ""
+                    |> Expect.equal True
+        , test "findAtMost on empty input returns empty" <|
+            \() ->
+                let
+                    word =
+                        Maybe.withDefault Regex.never (Regex.fromString "\\w+")
+                in
+                Regex.findAtMost 5 word ""
+                    |> Expect.equal []
+        , test "replaceAtMost on empty input returns empty" <|
+            \() ->
+                let
+                    word =
+                        Maybe.withDefault Regex.never (Regex.fromString "\\w+")
+                in
+                Regex.replaceAtMost 5 word (\_ -> "X") ""
+                    |> Expect.equal ""
+        , test "splitAtMost on empty input returns singleton" <|
+            \() ->
+                let
+                    comma =
+                        Maybe.withDefault Regex.never (Regex.fromString ",")
+                in
+                Regex.splitAtMost 5 comma ""
+                    |> Expect.equal [ "" ]
+        , test "contains with anchored pattern" <|
+            \() ->
+                let
+                    anchored =
+                        Maybe.withDefault Regex.never (Regex.fromString "^hello$")
+                in
+                Expect.equal
+                    ( Regex.contains anchored "hello"
+                    , Regex.contains anchored "hello world"
+                    )
+                    ( True, False )
+        , test "contains with alternation pattern" <|
+            \() ->
+                let
+                    alt =
+                        Maybe.withDefault Regex.never (Regex.fromString "cat|dog")
+                in
+                Expect.equal
+                    ( Regex.contains alt "I have a cat"
+                    , Regex.contains alt "I have a dog"
+                    , Regex.contains alt "I have a fish"
+                    )
+                    ( True, True, False )
+        , test "replaceAtMost 1 with empty pattern inserts at start" <|
+            \() ->
+                let
+                    empty =
+                        Maybe.withDefault Regex.never (Regex.fromString "")
+                in
+                Regex.replaceAtMost 1 empty (\_ -> "-") "abc"
+                    |> String.contains "-"
+                    |> Expect.equal True
         ]

@@ -3,11 +3,16 @@ module Regex exposing
   , fromString
   , fromStringWith
   , Options
+  , fromStringAdvanced
+  , AdvancedOptions
   , never
   , contains
+  , test
   , split
   , find
+  , firstMatch
   , replace
+  , escape
   , Match
   , splitAtMost
   , findAtMost
@@ -21,10 +26,10 @@ library from JavaScript.
 [js]: https://developer.mozilla.org/en/docs/Web/JavaScript/Guide/Regular_Expressions
 
 # Create
-@docs Regex, fromString, fromStringWith, Options, never
+@docs Regex, fromString, fromStringWith, Options, fromStringAdvanced, AdvancedOptions, never
 
 # Use
-@docs contains, split, find, replace, Match
+@docs contains, test, split, find, firstMatch, replace, escape, Match
 
 # Fancier Uses
 @docs splitAtMost, findAtMost, replaceAtMost
@@ -96,6 +101,46 @@ type alias Options =
   }
 
 
+{-| Create a `Regex` with advanced options including `unicode` and `dotAll`
+flags. This extends `fromStringWith` with additional flags available in modern
+JavaScript engines.
+
+    import Regex
+
+    unicodeWord : Maybe Regex.Regex
+    unicodeWord =
+      Regex.fromStringAdvanced
+        { caseInsensitive = False
+        , multiline = False
+        , unicode = True
+        , dotAll = False
+        }
+        "\\p{L}+"
+
+-}
+fromStringAdvanced : AdvancedOptions -> String -> Maybe Regex
+fromStringAdvanced =
+  RegexFFI.fromStringAdvanced
+
+
+{-| Advanced options for creating a regular expression with all available flags.
+
+  * `caseInsensitive` &mdash; match letters case-insensitively.
+  * `multiline` &mdash; treat `^` and `$` as matching the start and end of
+    each line, rather than the start and end of the entire string.
+  * `unicode` &mdash; enable full Unicode matching. Enables Unicode property
+    escapes like `\p{L}` and makes surrogate pairs work correctly.
+  * `dotAll` &mdash; make `.` match any character including newlines. Without
+    this flag, `.` does not match `\n`, `\r`, or other line terminators.
+-}
+type alias AdvancedOptions =
+  { caseInsensitive : Bool
+  , multiline : Bool
+  , unicode : Bool
+  , dotAll : Bool
+  }
+
+
 {-| A regular expression that never matches any string.
 -}
 never : Regex
@@ -121,6 +166,24 @@ never =
 -}
 contains : Regex -> String -> Bool
 contains =
+  RegexFFI.contains
+
+
+{-| Check if a string matches a regex. This is an alias for `contains` that
+reads more naturally when you want a simple boolean check.
+
+    import Regex
+
+    digit : Regex.Regex
+    digit =
+      Maybe.withDefault Regex.never <|
+        Regex.fromString "[0-9]"
+
+    -- Regex.test digit "abc123" == True
+    -- Regex.test digit "abcxyz" == False
+-}
+test : Regex -> String -> Bool
+test =
   RegexFFI.contains
 
 
@@ -172,6 +235,24 @@ If you need `submatches` for some reason, a library like
 find : Regex -> String -> List Match
 find =
   RegexFFI.findAtMost RegexFFI.infinity
+
+
+{-| Find the first match of a regex in a string. Returns `Nothing` if
+there is no match.
+
+    import Regex
+
+    digit : Regex.Regex
+    digit =
+      Maybe.withDefault Regex.never <|
+        Regex.fromString "[0-9]+"
+
+    -- Regex.firstMatch digit "abc123def456" == Just { match = "123", ... }
+    -- Regex.firstMatch digit "no digits"    == Nothing
+-}
+firstMatch : Regex -> String -> Maybe Match
+firstMatch regex string =
+  List.head (RegexFFI.findAtMost 1 regex string)
 
 
 {-| The details about a particular match:
@@ -229,6 +310,32 @@ you use the details of a specific match when making replacements.
 replace : Regex -> (Match -> String) -> String -> String
 replace =
   RegexFFI.replaceAtMost RegexFFI.infinity
+
+
+{-| Escape special regex characters in a string so it can be used as a literal
+pattern inside a regular expression. This is useful when you want to match a
+user-provided string literally rather than interpreting it as a regex pattern.
+
+The following characters are escaped: `\ ^ $ . * + ? ( ) [ ] { } |`
+
+    import Regex
+
+    -- Regex.escape "price: $9.99" == "price: \\$9\\.99"
+
+    literalMatch : String -> String -> Bool
+    literalMatch needle haystack =
+      case Regex.fromString (Regex.escape needle) of
+        Nothing ->
+          False
+
+        Just regex ->
+          Regex.contains regex haystack
+
+    -- literalMatch "$9.99" "The price is $9.99" == True
+-}
+escape : String -> String
+escape =
+  RegexFFI.escape
 
 
 

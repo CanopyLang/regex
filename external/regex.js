@@ -43,6 +43,51 @@ var fromStringWith = F2(function(options, string)
 });
 
 
+/**
+ * Create a Regex from a string pattern and advanced options.
+ * Returns Nothing if the pattern string is not a valid regular expression.
+ * The 'g' (global) flag is always set. Additional flags are set based on the
+ * provided options record: 'm' (multiline), 'i' (case-insensitive),
+ * 'u' (unicode), 's' (dotAll).
+ * @canopy-type AdvancedOptions -> String -> Maybe Regex
+ * @name fromStringAdvanced
+ * @param {Object} options - Record with caseInsensitive, multiline, unicode, and dotAll booleans
+ * @param {string} string - The regex pattern string
+ * @returns {Object} Just Regex on success, Nothing on invalid pattern
+ */
+var fromStringAdvanced = F2(function(options, string)
+{
+	var flags = 'g';
+	if (options.multiline) { flags += 'm'; }
+	if (options.caseInsensitive) { flags += 'i'; }
+	if (options.unicode) { flags += 'u'; }
+	if (options.dotAll) { flags += 's'; }
+
+	try
+	{
+		return _Maybe_Just(new RegExp(string, flags));
+	}
+	catch(error)
+	{
+		return _Maybe_Nothing;
+	}
+});
+
+/**
+ * Escape special regex characters in a string so it can be used as a
+ * literal pattern inside a regular expression.
+ * Characters escaped: \ ^ $ . * + ? ( ) [ ] { } |
+ * @canopy-type String -> String
+ * @name escape
+ * @param {string} string - The string to escape
+ * @returns {string} The escaped string safe for use in a regex pattern
+ */
+var escape = function(string)
+{
+	return string.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+};
+
+
 // USE
 
 /**

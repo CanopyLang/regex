@@ -2,7 +2,7 @@ module Test.Regex exposing (main, tests)
 
 import Basics exposing (..)
 import Maybe exposing (Maybe(..))
-import Regex exposing (..)
+import Regex exposing (Regex, Match, Options, AdvancedOptions)
 import Test exposing (..)
 import Expect
 
@@ -17,7 +17,9 @@ tests =
     describe "Regex"
         [ fromStringTests
         , containsTests
+        , testTests
         , findTests
+        , firstMatchTests
         , findAtMostTests
         , replaceTests
         , replaceAtMostTests
@@ -25,9 +27,12 @@ tests =
         , splitAtMostTests
         , neverTests
         , optionsTests
+        , fromStringAdvancedTests
+        , escapeTests
         , edgeCaseTests
         , matchConstructorTests
         , optionsConstructorTests
+        , advancedOptionsConstructorTests
         ]
 
 
@@ -87,6 +92,101 @@ containsTests =
             \() ->
                 Regex.contains digit ""
                     |> Expect.equal False
+        ]
+
+
+
+-- TEST
+
+
+testTests : Test
+testTests =
+    let
+        digit =
+            Maybe.withDefault Regex.never (Regex.fromString "[0-9]")
+
+        word =
+            Maybe.withDefault Regex.never (Regex.fromString "\\w+")
+    in
+    describe "test"
+        [ test "digit found in mixed string" <|
+            \() ->
+                Regex.test digit "abc123"
+                    |> Expect.equal True
+        , test "digit not found in letters" <|
+            \() ->
+                Regex.test digit "abcxyz"
+                    |> Expect.equal False
+        , test "word found in string" <|
+            \() ->
+                Regex.test word "hello"
+                    |> Expect.equal True
+        , test "returns false on empty string with digit pattern" <|
+            \() ->
+                Regex.test digit ""
+                    |> Expect.equal False
+        , test "never regex returns false" <|
+            \() ->
+                Regex.test Regex.never "anything"
+                    |> Expect.equal False
+        ]
+
+
+
+-- FIRST MATCH
+
+
+firstMatchTests : Test
+firstMatchTests =
+    let
+        digit =
+            Maybe.withDefault Regex.never (Regex.fromString "[0-9]+")
+
+        word =
+            Maybe.withDefault Regex.never (Regex.fromString "\\w+")
+    in
+    describe "firstMatch"
+        [ test "finds first digit sequence" <|
+            \() ->
+                Regex.firstMatch digit "abc123def456"
+                    |> Maybe.map .match
+                    |> Expect.equal (Just "123")
+        , test "returns Nothing when no match" <|
+            \() ->
+                Regex.firstMatch digit "no digits"
+                    |> Expect.equal Nothing
+        , test "returns first word" <|
+            \() ->
+                Regex.firstMatch word "hello world"
+                    |> Maybe.map .match
+                    |> Expect.equal (Just "hello")
+        , test "match index is correct" <|
+            \() ->
+                Regex.firstMatch digit "abc123"
+                    |> Maybe.map .index
+                    |> Expect.equal (Just 3)
+        , test "match number is 1" <|
+            \() ->
+                Regex.firstMatch digit "abc123"
+                    |> Maybe.map .number
+                    |> Expect.equal (Just 1)
+        , test "submatches are preserved" <|
+            \() ->
+                let
+                    grouped =
+                        Maybe.withDefault Regex.never (Regex.fromString "(\\d)(\\d)")
+                in
+                Regex.firstMatch grouped "12 34 56"
+                    |> Maybe.map .submatches
+                    |> Expect.equal (Just [ Just "1", Just "2" ])
+        , test "returns Nothing on empty string" <|
+            \() ->
+                Regex.firstMatch word ""
+                    |> Expect.equal Nothing
+        , test "returns Nothing with never regex" <|
+            \() ->
+                Regex.firstMatch Regex.never "anything"
+                    |> Expect.equal Nothing
         ]
 
 
@@ -383,6 +483,200 @@ optionsTests =
 
 
 
+-- FROM STRING ADVANCED
+
+
+fromStringAdvancedTests : Test
+fromStringAdvancedTests =
+    describe "fromStringAdvanced"
+        [ test "unicode flag enables unicode property escapes" <|
+            \() ->
+                let
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringAdvanced
+                                { caseInsensitive = False
+                                , multiline = False
+                                , unicode = True
+                                , dotAll = False
+                                }
+                                "\\p{L}+"
+                            )
+                in
+                Regex.find regex "hello 123 world"
+                    |> List.map .match
+                    |> Expect.equal [ "hello", "world" ]
+        , test "dotAll flag makes dot match newlines" <|
+            \() ->
+                let
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringAdvanced
+                                { caseInsensitive = False
+                                , multiline = False
+                                , unicode = False
+                                , dotAll = True
+                                }
+                                "a.b"
+                            )
+                in
+                Regex.contains regex "a\nb"
+                    |> Expect.equal True
+        , test "without dotAll, dot does not match newline" <|
+            \() ->
+                let
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringAdvanced
+                                { caseInsensitive = False
+                                , multiline = False
+                                , unicode = False
+                                , dotAll = False
+                                }
+                                "a.b"
+                            )
+                in
+                Regex.contains regex "a\nb"
+                    |> Expect.equal False
+        , test "all flags combined" <|
+            \() ->
+                let
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringAdvanced
+                                { caseInsensitive = True
+                                , multiline = True
+                                , unicode = True
+                                , dotAll = True
+                                }
+                                "^hello.world$"
+                            )
+                in
+                Regex.contains regex "HELLO\nWORLD"
+                    |> Expect.equal True
+        , test "invalid pattern returns Nothing" <|
+            \() ->
+                Regex.fromStringAdvanced
+                    { caseInsensitive = False
+                    , multiline = False
+                    , unicode = False
+                    , dotAll = False
+                    }
+                    "[invalid"
+                    |> Expect.equal Nothing
+        , test "case insensitive flag works" <|
+            \() ->
+                let
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringAdvanced
+                                { caseInsensitive = True
+                                , multiline = False
+                                , unicode = False
+                                , dotAll = False
+                                }
+                                "hello"
+                            )
+                in
+                Regex.contains regex "HELLO"
+                    |> Expect.equal True
+        , test "multiline flag works" <|
+            \() ->
+                let
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringAdvanced
+                                { caseInsensitive = False
+                                , multiline = True
+                                , unicode = False
+                                , dotAll = False
+                                }
+                                "^world"
+                            )
+                in
+                Regex.contains regex "hello\nworld"
+                    |> Expect.equal True
+        , test "unicode flag with surrogate pair content" <|
+            \() ->
+                let
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringAdvanced
+                                { caseInsensitive = False
+                                , multiline = False
+                                , unicode = True
+                                , dotAll = False
+                                }
+                                "."
+                            )
+                in
+                Regex.firstMatch regex "\u{1F600}"
+                    |> Maybe.map .match
+                    |> Expect.equal (Just "\u{1F600}")
+        ]
+
+
+
+-- ESCAPE
+
+
+escapeTests : Test
+escapeTests =
+    describe "escape"
+        [ test "escapes backslash" <|
+            \() ->
+                Regex.escape "\\"
+                    |> Expect.equal "\\\\"
+        , test "escapes dollar sign" <|
+            \() ->
+                Regex.escape "$9.99"
+                    |> Expect.equal "\\$9\\.99"
+        , test "escapes all special characters" <|
+            \() ->
+                Regex.escape "^$.*+?()[]{}|"
+                    |> Expect.equal "\\^\\$\\.\\*\\+\\?\\(\\)\\[\\]\\{\\}\\|"
+        , test "does not escape normal characters" <|
+            \() ->
+                Regex.escape "hello world 123"
+                    |> Expect.equal "hello world 123"
+        , test "empty string returns empty string" <|
+            \() ->
+                Regex.escape ""
+                    |> Expect.equal ""
+        , test "escaped string works as literal pattern" <|
+            \() ->
+                let
+                    needle = "$9.99"
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromString (Regex.escape needle))
+                in
+                Regex.contains regex "The price is $9.99"
+                    |> Expect.equal True
+        , test "escaped string does not match as regex" <|
+            \() ->
+                let
+                    needle = "$9.99"
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromString (Regex.escape needle))
+                in
+                Regex.contains regex "The price is X9X99"
+                    |> Expect.equal False
+        , test "escapes parentheses for literal matching" <|
+            \() ->
+                let
+                    needle = "func(x)"
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromString (Regex.escape needle))
+                in
+                Regex.contains regex "call func(x) here"
+                    |> Expect.equal True
+        ]
+
+
+
 -- EDGE CASES
 
 
@@ -622,4 +916,40 @@ optionsConstructorTests =
                     , Regex.contains regex "HELLO"
                     )
                     ( True, False )
+        ]
+
+
+advancedOptionsConstructorTests : Test
+advancedOptionsConstructorTests =
+    describe "AdvancedOptions constructor"
+        [ test "AdvancedOptions record constructor creates valid options" <|
+            \() ->
+                let
+                    opts =
+                        AdvancedOptions True True True True
+
+                    regex =
+                        Maybe.withDefault Regex.never
+                            (Regex.fromStringAdvanced opts "^hello.world$")
+                in
+                Regex.contains regex "HELLO\nWORLD"
+                    |> Expect.equal True
+        , test "AdvancedOptions constructor fields are accessible" <|
+            \() ->
+                let
+                    opts =
+                        AdvancedOptions False True False True
+                in
+                Expect.equal
+                    ( opts.caseInsensitive, opts.multiline )
+                    ( False, True )
+        , test "AdvancedOptions constructor unicode and dotAll fields" <|
+            \() ->
+                let
+                    opts =
+                        AdvancedOptions False True False True
+                in
+                Expect.equal
+                    ( opts.unicode, opts.dotAll )
+                    ( False, True )
         ]

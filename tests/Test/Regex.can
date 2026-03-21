@@ -354,6 +354,37 @@ replaceAtMostTests =
                 in
                 Regex.replaceAtMost 2 digit (\m -> "[" ++ m.match ++ "]") "a1b2c3"
                     |> Expect.equal "a[1]b[2]c3"
+        , test "replaceAtMost submatch count is correct with two capturing groups" <|
+            \() ->
+                let
+                    pattern =
+                        Maybe.withDefault Regex.never (Regex.fromString "(\\w+)-(\\w+)")
+                in
+                Regex.replaceAtMost 1 pattern
+                    (\m -> String.fromInt (List.length m.submatches))
+                    "hello-world"
+                    |> Expect.equal "2"
+        , test "replaceAtMost submatch values are correct with capturing groups" <|
+            \() ->
+                let
+                    pattern =
+                        Maybe.withDefault Regex.never (Regex.fromString "(\\w+)-(\\w+)")
+
+                    firstGroup m =
+                        List.head m.submatches
+                            |> Maybe.andThen identity
+                            |> Maybe.withDefault ""
+
+                    secondGroup m =
+                        List.tail m.submatches
+                            |> Maybe.andThen List.head
+                            |> Maybe.andThen identity
+                            |> Maybe.withDefault ""
+                in
+                Regex.replaceAtMost 1 pattern
+                    (\m -> firstGroup m ++ "|" ++ secondGroup m)
+                    "hello-world"
+                    |> Expect.equal "hello|world"
         ]
 
 

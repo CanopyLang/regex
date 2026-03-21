@@ -165,16 +165,31 @@ var replaceAtMost = F4(function(n, re, replacer, string)
 		{
 			return match;
 		}
-		var i = arguments.length - 3;
-		var submatches = new Array(i);
-		while (i > 0)
+		// String.prototype.replace callbacks have the signature:
+		//   (match, sub1, ..., subN, offset, originalString)
+		// When the regex contains named capture groups (ES2018+), an extra
+		// named-groups object is appended as the last argument:
+		//   (match, sub1, ..., subN, offset, originalString, namedGroups)
+		// Detect named groups by checking if the last argument is an object
+		// (the original string is always a string, so a trailing object
+		// unambiguously indicates named groups are present).
+		var hasNamedGroups =
+			arguments.length > 0 &&
+			arguments[arguments.length - 1] !== null &&
+			typeof arguments[arguments.length - 1] === 'object';
+		// Index of the offset argument (after submatches, before string [,groups])
+		var offsetIdx = arguments.length - (hasNamedGroups ? 3 : 2);
+		// Capturing groups occupy indices 1..(offsetIdx-1)
+		var numGroups = offsetIdx - 1;
+		var submatches = new Array(numGroups);
+		for (var i = 0; i < numGroups; i++)
 		{
-			var submatch = arguments[i];
-			submatches[--i] = submatch
+			var submatch = arguments[i + 1];
+			submatches[i] = submatch
 				? _Maybe_Just(submatch)
 				: _Maybe_Nothing;
 		}
-		return replacer({ match: match, index: arguments[arguments.length - 2], number: count, submatches: _List_fromArray(submatches) });
+		return replacer({ match: match, index: arguments[offsetIdx], number: count, submatches: _List_fromArray(submatches) });
 	}
 	return string.replace(re, jsReplacer);
 });

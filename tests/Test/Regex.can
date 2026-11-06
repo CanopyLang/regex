@@ -520,7 +520,7 @@ optionsTests =
 fromStringAdvancedTests : Test
 fromStringAdvancedTests =
     describe "fromStringAdvanced"
-        [ test "unicode flag enables unicode property escapes" <|
+        [ test "unicode flag enables code point escapes" <|
             \() ->
                 let
                     regex =
@@ -531,12 +531,22 @@ fromStringAdvancedTests =
                                 , unicode = True
                                 , dotAll = False
                                 }
-                                "\\p{L}+"
+                                "\\u{1F600}+"
                             )
                 in
-                Regex.find regex "hello 123 world"
+                Regex.find regex "a\u{1F600}\u{1F600}b"
                     |> List.map .match
-                    |> Expect.equal [ "hello", "world" ]
+                    |> Expect.equal [ "\u{1F600}\u{1F600}" ]
+        , test "unicode property escapes are refused (not portable to Hermes)" <|
+            \() ->
+                Regex.fromStringAdvanced
+                    { caseInsensitive = False
+                    , multiline = False
+                    , unicode = True
+                    , dotAll = False
+                    }
+                    "\\p{L}+"
+                    |> Expect.equal Nothing
         , test "dotAll flag makes dot match newlines" <|
             \() ->
                 let

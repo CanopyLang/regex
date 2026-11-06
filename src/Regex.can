@@ -107,15 +107,19 @@ JavaScript engines.
 
     import Regex
 
-    unicodeWord : Maybe Regex.Regex
-    unicodeWord =
+    emoji : Maybe Regex.Regex
+    emoji =
       Regex.fromStringAdvanced
         { caseInsensitive = False
         , multiline = False
         , unicode = True
         , dotAll = False
         }
-        "\\p{L}+"
+        "\\u{1F600}"
+
+A pattern must work on every target engine, including Hermes on native
+devices. Lookbehind (`(?<=`, `(?<!`) and Unicode property escapes (`\\p{L}`)
+are refused on every target, so this returns `Nothing` for them.
 
 -}
 fromStringAdvanced : AdvancedOptions -> String -> Maybe Regex
